@@ -1,231 +1,456 @@
-import React, { useMemo, useState } from "react";
-import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, BarChart, Bar, PieChart, Pie, Cell } from "recharts";
-import { LayoutGrid, ListTodo, Target, TrendingUp, Handshake, Award, Trophy, Search, Building2, ChevronLeft, ChevronRight, X, Users, Clock, Building, UserCheck, Briefcase, MapPin, FileText, CheckCircle } from "lucide-react";
+import React, { useMemo, useState, useEffect } from "react";
+import { Download, LayoutGrid, ListTodo, Banknote, FileBarChart, Search, MapPin, Award, TrendingUp, Trophy, Handshake, Users, User, CheckCircle, Clock, X, FileText, ChevronLeft, ChevronRight, CalendarDays, PlusCircle, UserPlus, FileSignature, Building, CircleUserRound, Edit } from "lucide-react";
+import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip } from "recharts";
 
 /**
- * Agent Dashboard – Mobile App View (Full-Featured)
+ * Manager's Dashboard – Hybrid View (Updated Palette & Calendar)
  * Tech: React + Tailwind + Recharts + Lucide icons
- * Faithfully reproduces the user-provided mobile UI screenshot with all features from the desktop version.
- * Constrained to a mobile viewport for an app-like experience.
+ * Self‑contained UI. Combines manager's personal stats with team oversight tools.
+ * **Mobile Responsive**: Includes an iOS-style top tab navigation for small screens.
+ * **New Feature**: Interactive calendar for meeting management with create/edit/view functionality.
  */
 
-// ----- UI Color Palette (from user image) -----
+// ----- New Color Palette -----
 const TOKENS = {
-  brand: "#3498DB",      // Main Accent Blue
-  brand_muted: "#ECF5FB", // Light blue for backgrounds/active states
-  bg: "#2C3E50",         // Dark Slate Blue Background
-  surface: "#FFFFFF",    // Card background
-  content_bg: "#F4F7F9", // Light grey background for content area
-  text_primary: "#2C3E50",
-  text_secondary: "#7F8C8D",
-  border: "#EAECEE",
-  danger: "#E74C3C",     // Red for alerts and chart line
-  gold: "#FFD700",       // For ranking highlights
-  success: "#27AE60",    // Green for check-in and success states
-  disabled: "#BDC3C7",
+  brand: "#003D2B",      // Pantone 350 C (Dark Green)
+  brand600: "#00291D",
+  brand50: "#E6F2EF",
+  accent: "#B8860B",      // Dark Golden
+  text: "#58595B",        // Pantone 425 C (Dark Gray)
+  muted: "#A0A0A0",
+  bg: "#F8FAFC",
+  border: "#E0E0E0",
+  white: "#FFFFFF",
+  danger: "#D9534F",
+  success: "#003D2B",
+  warning: "#B8860B",
 };
+
 
 // ----- Demo Data -----
-const ME = {
-  id: "AG-1027", name: "Aisha Khan", photo: "https://randomuser.me/api/portraits/women/44.jpg", team: "Dubai Marina", leads: 142, deals: 28, closures: 22, meetingsBitrix: 58, commissionAED: 69000,
+const MANAGER_PERSONAL_DATA = {
+  id: "MGR-007", name: "Ali Hassan", photo: "https://randomuser.me/api/portraits/men/46.jpg",
+  team: "Dubai Division", leads: 75, deals: 12, activities: 55, calls: 130,
+  closures: 9, tasks: 30, missed: 4, conv: 16, commissionAED: 125000,
+  commissionPct: 18, revenueAED: 4800000, clients: 25, meetingsBitrix: 40, ytdRank: 2,
 };
 
-const AGENTS_YTD = [
-    { id: "AG-1001", name: "Ahmed Al-Jaber", deals: 35 }, { id: "AG-1015", name: "Fatima Al-Fahim", deals: 32 }, { id: "AG-1022", name: "Yusuf Ibrahim", deals: 30 }, { ...ME, deals: 28 }, { id: "AG-1031", name: "Layla Qureshi", deals: 26 }, { id: "AG-1008", name: "Khalid Al-Mansoori", deals: 24 },
+const TEAM_AGENTS = [
+    { id: "MGR-007", name: "Ali Hassan (Manager)", photo: MANAGER_PERSONAL_DATA.photo },
+    { id: "AG-1027", name: "Aisha Khan", photo: "https://randomuser.me/api/portraits/women/44.jpg", leads: 42, monthlyCommissionAED: 68500, monthlyTargetAED: 80000, monthlySalesAED: 3400000, monthlySalesTargetAED: 4000000 },
+    { id: "AG-1001", name: "Ahmed Al-Jaber", photo: "https://randomuser.me/api/portraits/men/32.jpg", leads: 58, monthlyCommissionAED: 92000, monthlyTargetAED: 100000, monthlySalesAED: 4600000, monthlySalesTargetAED: 5000000 },
+    { id: "AG-1015", name: "Fatima Al-Fahim", photo: "https://randomuser.me/api/portraits/women/33.jpg", leads: 35, monthlyCommissionAED: 51000, monthlyTargetAED: 70000, monthlySalesAED: 2500000, monthlySalesTargetAED: 3500000 },
 ];
 
-const MEETING_TYPES = [ "Property viewing", "Client meeting", "Developer office visit with client", "Developer office presentation", "Transfer", "Sales Progression admin", "Company meeting" ];
-const MEETING_TYPE_ICONS = {
-    "Property viewing": <Building2 size={12} />, "Client meeting": <Users size={12} />, "Developer office visit with client": <Briefcase size={12} />, "Developer office presentation": <Briefcase size={12} />, "Transfer": <Handshake size={12} />, "Sales Progression admin": <FileText size={12} />, "Company meeting": <Users size={12} />, "Default": <Handshake size={12} />
-};
+const MEETING_TYPES = [ 'Property viewing', 'Client meeting', 'Developer office visit with client', 'Developer office presentation', 'Transfer', 'Sales Progression admin', 'Company meeting' ];
 
-// ----- Helpers -----
-function buildMonthlySeries(){
-  const months = ["Apr","May","Jun","Jul","Aug"];
-  const leads = [24, 25, 24, 26, 25]; const deals = [8, 9, 8, 9, 8];
-  return months.map((m,i)=>({ month:m, leads:leads[i], deals:deals[i] }));
-}
-function buildLeadSources(agent){
-  const total = Math.max(1, agent.leads); const bayut = Math.round(total*0.35); const dubizzle = Math.round(total*0.28); const meta = Math.round(total*0.18); const referral = Math.round(total*0.12); const website = Math.max(0, total - (bayut+dubizzle+meta+referral));
-  return [ { name:"Bayut", value: bayut }, { name:"Dubizzle", value: dubizzle }, { name:"Meta Ads", value: meta }, { name:"Referral", value: referral }, { name:"Website", value: website } ];
-}
-const getRankingData = (period) => {
-    const baseData = JSON.parse(JSON.stringify(AGENTS_YTD)); const multiplier = { daily: 0.1, weekly: 0.3, monthly: 0.7, yearly: 1 };
-    return baseData.map(agent => ({ ...agent, deals: Math.floor(agent.deals * multiplier[period] + Math.random() * 5) })).sort((a, b) => b.deals - a.deals);
-};
+// Comprehensive Meeting Data
+const INITIAL_MEETINGS_DATA = [
+  { id: "M-301", eventName: "Present Offer to Mr. Smith", type: "Client meeting", date: "2025-10-06", time: "14:00", location: "DIFC", lead: "Mr. Smith", property: "Apt 3401, Burj Khalifa", ownerId: "AG-1001", mappedUsers: { "AG-1001": "accepted", "MGR-007": "pending" }, notes: "Client is ready to negotiate.", checkedIn: false, status: 'Scheduled', outcome: '' },
+  { id: "M-302", eventName: "Villa Viewing", type: "Property viewing", date: "2025-10-08", time: "11:00", location: "Palm Jumeirah", lead: "John Doe", property: "Villa G-12, Palm Jumeirah", ownerId: "AG-1027", mappedUsers: { "AG-1027": "accepted" }, notes: "Client is very interested in the penthouse apartment.", checkedIn: false, status: 'Scheduled', outcome: '' },
+  { id: "M-303", eventName: "Team Strategy Sync", type: "Company meeting", date: "2025-10-10", time: "09:30", location: "Springfield HQ", lead: "", property: "", ownerId: "MGR-007", mappedUsers: { "MGR-007": "accepted", "AG-1027": "accepted", "AG-1001": "accepted", "AG-1015": "accepted"}, notes: "Q4 planning session.", checkedIn: true, status: 'Completed', outcome: 'Finalized Q4 targets and assigned roles for the upcoming marketing campaign.' },
+  { id: "M-304", eventName: "Handover with Fatima", type: "Transfer", date: "2025-10-15", time: "15:00", location: "Downtown Dubai", lead: "", property: "Apt 3401, Burj Khalifa", ownerId: "AG-1015", mappedUsers: { "AG-1015": "accepted", "MGR-007": "accepted" }, notes: "Final paperwork.", checkedIn: false, status: 'Scheduled', outcome: '' },
+  { id: "M-305", eventName: "Follow up with Chen", type: "Client meeting", date: "2025-10-10", time: "11:30", location: "Office", lead: "Mr. Chen", property: "", ownerId: "MGR-007", mappedUsers: { "MGR-007": "accepted" }, notes: "Sent follow-up email.", checkedIn: true, status: 'Completed', outcome: 'Client requested another viewing for next week.' },
+];
 
 // ----- UI Primitives -----
-const Card = ({ children, className = "" }) => (<div className={`rounded-xl bg-white shadow-sm ${className}`} style={{ backgroundColor: TOKENS.surface }}>{children}</div>);
-const CardBody = ({ children, className = "" }) => (<div className={`p-5 ${className}`}>{children}</div>);
-const Badge = ({ children, color = TOKENS.brand, className="" }) => (<span className={`px-2 py-1 text-xs font-medium rounded-full ${className}`} style={{ backgroundColor: color + '20', color: color }}>{children}</span>);
-const Input = (props) => (<input {...props} className={`w-full rounded-xl border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-1 ${props.className || ''}`} style={{ borderColor: TOKENS.border, ringColor: TOKENS.brand }} />);
+const Card = ({ children, className = "" }) => (<div className={`rounded-2xl bg-white border shadow-sm ${className}`} style={{ borderColor: TOKENS.border }}>{children}</div>);
+const CardBody = ({ children, className = "" }) => (<div className={`p-4 ${className}`}>{children}</div>);
 const Button = ({ children, variant="primary", className = "", ...props }) => {
-  const base = "px-4 py-2 rounded-lg text-sm font-semibold transition focus:outline-none focus:ring-2"; let style = {}; let classes = `${base} ${className}`;
-  if (variant === 'primary') { style = { backgroundColor: TOKENS.brand, color: TOKENS.surface, ringColorOffset: TOKENS.brand };
-  } else { style = { backgroundColor: TOKENS.surface, color: TOKENS.text_primary, borderColor: TOKENS.border, ringColorOffset: TOKENS.brand }; classes += ' border'; }
-  return <button className={classes} style={style} {...props}>{children}</button>;
+  const styles = { 
+    primary: { bg: TOKENS.brand, text: TOKENS.white, border: 'transparent' }, 
+    outline: { bg: TOKENS.white, text: TOKENS.brand, border: TOKENS.border }, 
+    ghost: { bg: 'transparent', text: TOKENS.brand, border: 'transparent' }
+  };
+  const s = styles[variant] || styles.primary;
+  return <button className={`px-3 py-2 rounded-xl text-sm font-medium transition focus:outline-none focus:ring-2 border ${className}`} style={{ backgroundColor: s.bg, color: s.text, borderColor: s.border }} {...props}>{children}</button>;
+};
+const Badge = ({ children, color, bgColor, className="" }) => (<span className={`px-2 py-1 text-xs font-medium rounded-full ${className}`} style={{ backgroundColor: bgColor, color: color }}>{children}</span>);
+const LargeProgressBar = ({ value, target, label, color = TOKENS.brand }) => {
+    const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
+    const formatAED = (num) => {
+        if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M AED`;
+        return `${(num / 1000).toFixed(0)}k AED`;
+    }
+    return (
+        <div className="mb-4">
+            <div className="flex justify-between items-end mb-1"><span className="font-semibold text-sm" style={{color: TOKENS.text}}>{label}</span><span className="text-xs font-medium" style={{color: TOKENS.muted}}>{formatAED(value)} / <span className="font-normal">{formatAED(target)}</span></span></div>
+            <div className="h-4 rounded-full bg-slate-200 overflow-hidden border border-slate-300"><div className="h-full rounded-full flex items-center justify-end pr-2 transition-all duration-700 ease-out" style={{ width: `${pct}%`, backgroundColor: color }} ><span className="text-white font-bold text-[10px]">{pct > 15 ? `${pct}%` : ''}</span></div></div>
+        </div>
+    );
+};
+const Modal = ({ children, onClose, size = 'md' }) => {
+    const sizeClasses = { md: 'max-w-md', lg: 'max-w-lg' };
+    return (<div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"><div className="fixed inset-0" onClick={onClose} /><div className={`relative bg-white rounded-2xl shadow-xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-y-auto`} onClick={(e) => e.stopPropagation()}>{children}</div></div>);
+}
+
+// ----- Page Components (Mobile optimized) -----
+
+function Dashboard({ manager, team }) {
+    const teamStats = useMemo(() => team.slice(1).reduce((a, c) => ({ totalLeads: a.totalLeads + c.leads, totalCommission: a.totalCommission + c.monthlyCommissionAED }), { totalLeads: 0, totalCommission: 0 }), [team]);
+    return (
+        <div className="grid grid-cols-1 gap-4">
+            <Card><CardBody><h3 className="font-semibold mb-3 text-base" style={{ color: TOKENS.text }}>My Quick Stats</h3><div className="grid grid-cols-2 gap-3">{[{l:"My Leads", v:manager.leads}, {l:"My Deals", v:manager.deals}, {l:"My Meetings", v:manager.meetingsBitrix}, {l:"Commission", v:`${(manager.commissionAED/1000).toFixed(0)}k`}].map(s=>(<div key={s.l} className="p-3 rounded-xl border text-center"><div className="text-xl font-semibold" style={{color: TOKENS.brand}}>{s.v}</div><div className="text-[11px] mt-1" style={{color:TOKENS.muted}}>{s.l}</div></div>))}</div></CardBody></Card>
+            <Card><CardBody><h3 className="font-semibold mb-3 text-base" style={{ color: TOKENS.text }}>Team Overview Today</h3><div className="grid grid-cols-2 gap-3">{[{l:'Team Leads', v:teamStats.totalLeads}, {l:'Team Commission', v:`${(teamStats.totalCommission/1000).toFixed(0)}k`}].map(s=>(<div key={s.l} className="p-3 rounded-xl border text-center"><div className="text-xl font-semibold" style={{color: TOKENS.brand}}>{s.v}</div><div className="text-[11px] mt-1" style={{color:TOKENS.muted}}>{s.l}</div></div>))}</div></CardBody></Card>
+        </div>
+    );
+}
+
+function TeamPerformance({ team }) {
+    return (<div className="grid grid-cols-1 gap-4">{team.slice(1).map(agent => (<Card key={agent.id}><CardBody><div className="flex items-center gap-3 mb-3"><img src={agent.photo} alt={agent.name} className="w-12 h-12 rounded-full object-cover"/><div className="flex-1"><h4 className="font-semibold" style={{color: TOKENS.text}}>{agent.name}</h4><p className="text-xs" style={{color: TOKENS.muted}}>{agent.id}</p></div></div><LargeProgressBar value={agent.monthlyCommissionAED} target={agent.monthlyTargetAED} label="Commission" color={TOKENS.brand} /></CardBody></Card>))}</div>);
+}
+
+function TeamTargets({ team }) {
+    return (<Card><CardBody><h3 className="font-semibold text-base mb-4" style={{color: TOKENS.text}}>Team Monthly Sales</h3><div className="space-y-4">{team.slice(1).map(a => (<div key={a.id}><div className="flex items-center gap-2 mb-2"><img src={a.photo} alt={a.name} className="w-8 h-8 rounded-full" /><span className="font-semibold text-sm" style={{color: TOKENS.text}}>{a.name}</span></div><LargeProgressBar value={a.monthlySalesAED} target={a.monthlySalesTargetAED} label="Sales Progress" color={TOKENS.brand} /></div>))}</div></CardBody></Card>);
+}
+
+// ----- NEW CALENDAR & MEETING COMPONENTS -----
+
+function MeetingModal({ meetingData, date, onClose, onSave }) {
+    const [formData, setFormData] = useState({
+        eventName: '', type: MEETING_TYPES[0], time: '10:00', location: '', lead: '', property: '',
+        mappedUsers: { [MANAGER_PERSONAL_DATA.id]: 'accepted' }, notes: '', status: 'Scheduled', outcome: '', ...meetingData,
+        date: meetingData?.date || date
+    });
+    
+    const handleSave = () => { onSave({ ...formData, id: formData.id || `M-${Date.now()}` }); onClose(); };
+    const handleUserToggle = (userId) => {
+        const newUsers = { ...formData.mappedUsers };
+        if (newUsers[userId]) delete newUsers[userId]; else newUsers[userId] = 'pending';
+        setFormData({ ...formData, mappedUsers: newUsers });
+    };
+
+    return (
+        <Modal onClose={onClose} size="lg">
+            <div className="p-5">
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-lg font-bold" style={{color: TOKENS.text}}>{meetingData ? 'Edit Meeting' : 'Create Meeting'}</h2>
+                    <Button onClick={onClose} variant="ghost" className="p-1 h-auto -mr-2"><X size={18} /></Button>
+                </div>
+                <div className="space-y-3">
+                    <input type="text" placeholder="Event Name" value={formData.eventName} onChange={(e) => setFormData({...formData, eventName: e.target.value})} className="w-full p-2 border rounded-lg" style={{borderColor: TOKENS.border}}/>
+                    <div className="grid grid-cols-2 gap-3">
+                       <input type="date" value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full p-2 border rounded-lg bg-white" style={{borderColor: TOKENS.border}}/>
+                       <input type="time" value={formData.time} onChange={e => setFormData({...formData, time: e.target.value})} className="w-full p-2 border rounded-lg" style={{borderColor: TOKENS.border}}/>
+                    </div>
+                    <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})} className="w-full p-2 border rounded-lg bg-white" style={{borderColor: TOKENS.border}}>{MEETING_TYPES.map(t=><option key={t}>{t}</option>)}</select>
+                    <input type="text" placeholder="Location (e.g., Office)" value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} className="w-full p-2 border rounded-lg" style={{borderColor: TOKENS.border}}/>
+                    <input type="text" placeholder="Lead (e.g., Mr. Ahmed)" value={formData.lead} onChange={e => setFormData({...formData, lead: e.target.value})} className="w-full p-2 border rounded-lg" style={{borderColor: TOKENS.border}}/>
+                    <input type="text" placeholder="Property (e.g., Marina Gate)" value={formData.property} onChange={e => setFormData({...formData, property: e.target.value})} className="w-full p-2 border rounded-lg" style={{borderColor: TOKENS.border}}/>
+                    <textarea placeholder="Additional details..." value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full p-2 border rounded-lg min-h-[60px]" style={{borderColor: TOKENS.border}}/>
+                    
+                    <div><h3 className="text-sm font-semibold mb-2 flex items-center gap-2" style={{color: TOKENS.text}}><UserPlus size={16}/> Mapped Users</h3>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                            {TEAM_AGENTS.map(u => (
+                                <label key={u.id} className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${formData.mappedUsers[u.id] ? 'bg-green-50' : 'bg-white'}`} style={{borderColor: formData.mappedUsers[u.id] ? TOKENS.success : TOKENS.border}}>
+                                    <input type="checkbox" checked={!!formData.mappedUsers[u.id]} onChange={() => handleUserToggle(u.id)} className="form-checkbox h-4 w-4 rounded" style={{color:TOKENS.brand}}/>
+                                    <img src={u.photo} className="w-6 h-6 rounded-full"/>
+                                    <span>{u.name.split(' ')[0]}</span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+                <div className="mt-5 flex justify-end gap-2">
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="primary" onClick={handleSave}>Save Meeting</Button>
+                </div>
+            </div>
+        </Modal>
+    );
+}
+
+function MeetingOutcomeModal({ meeting, onClose, onSave }) {
+    const [outcome, setOutcome] = useState(meeting.outcome || '');
+
+    const handleSave = () => {
+        onSave(meeting.id, outcome);
+        onClose();
+    };
+
+    return (
+        <Modal onClose={onClose}>
+            <div className="p-5">
+                <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-lg font-bold" style={{color: TOKENS.text}}>Meeting Outcome</h2>
+                    <Button onClick={onClose} variant="ghost" className="p-1 h-auto -mr-2"><X size={18} /></Button>
+                </div>
+                <p className="text-sm mb-2" style={{color: TOKENS.muted}}>Log the results for: <span className="font-semibold" style={{color: TOKENS.text}}>{meeting.eventName}</span></p>
+                <textarea 
+                    placeholder="E.g., Client signed the contract, scheduled follow-up for next Tuesday..." 
+                    value={outcome} 
+                    onChange={e => setOutcome(e.target.value)}
+                    className="w-full p-2 border rounded-lg min-h-[120px]" 
+                    style={{borderColor: TOKENS.border}}
+                />
+                <div className="mt-5 flex justify-end gap-2">
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="primary" onClick={handleSave}>Save Outcome</Button>
+                </div>
+            </div>
+        </Modal>
+    );
+}
+
+
+function MyMeetings() {
+    const today = new Date('2025-10-02');
+    const [currentMonthDate, setCurrentMonthDate] = useState(today);
+    const [selectedDate, setSelectedDate] = useState(today);
+    const [meetings, setMeetings] = useState(INITIAL_MEETINGS_DATA);
+    const [modalState, setModalState] = useState({ isOpen: false, data: null, date: null });
+    const [outcomeModalState, setOutcomeModalState] = useState({ isOpen: false, meeting: null });
+    
+    const handleAction = (meetingId, action) => {
+        let meetingToLogOutcome = null;
+        setMeetings(prev => prev.map(m => {
+            if (m.id !== meetingId) return m;
+            const newMappedUsers = {...m.mappedUsers};
+            if (action === 'accept' || action === 'reject') {
+                newMappedUsers[MANAGER_PERSONAL_DATA.id] = action === 'accept' ? 'accepted' : 'rejected';
+            }
+            const updatedMeeting = {
+                ...m,
+                checkedIn: action === 'checkin' ? true : m.checkedIn,
+                status: action === 'checkin' ? 'Completed' : m.status,
+                mappedUsers: newMappedUsers,
+            };
+            if(action === 'checkin') meetingToLogOutcome = updatedMeeting;
+            return updatedMeeting;
+        }));
+        if(meetingToLogOutcome) {
+            setTimeout(() => setOutcomeModalState({ isOpen: true, meeting: meetingToLogOutcome }), 200);
+        }
+    };
+
+    const handleOpenModal = (data, date) => setModalState({ isOpen: true, data, date: date.toISOString().split('T')[0] });
+    const handleCloseModal = () => setModalState({ isOpen: false, data: null, date: null });
+    
+    const handleSaveMeeting = (meeting) => {
+        setMeetings(prev => {
+            const exists = prev.find(m => m.id === meeting.id);
+            if (exists) return prev.map(m => m.id === meeting.id ? meeting : m);
+            return [...prev, meeting];
+        });
+    };
+    
+    const handleSaveOutcome = (meetingId, outcome) => {
+        setMeetings(prev => prev.map(m => m.id === meetingId ? { ...m, outcome } : m));
+    };
+
+    const calendarGrid = useMemo(() => {
+        const year = currentMonthDate.getFullYear();
+        const month = currentMonthDate.getMonth();
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const grid = [];
+        for (let i = 0; i < firstDay; i++) grid.push({ key: `pad-start-${i}`, pad: true });
+        for (let i = 1; i <= daysInMonth; i++) {
+            const date = new Date(year, month, i);
+            const dateStr = date.toISOString().split('T')[0];
+            const hasMeetings = meetings.some(m => m.date === dateStr);
+            grid.push({ key: `day-${i}`, date, hasMeetings, isToday: date.toDateString() === today.toDateString(), isSelected: date.toDateString() === selectedDate.toDateString() });
+        }
+        while (grid.length % 7 !== 0) grid.push({ key: `pad-end-${grid.length}`, pad: true });
+        return grid;
+    }, [currentMonthDate, meetings, selectedDate]);
+
+    const changeMonth = (delta) => {
+        setCurrentMonthDate(d => new Date(d.getFullYear(), d.getMonth() + delta, 1));
+    };
+
+    const selectedDayMeetings = useMemo(() => {
+        const dateStr = selectedDate.toISOString().split('T')[0];
+        return meetings.filter(m => m.date === dateStr).sort((a,b) => a.time.localeCompare(b.time));
+    }, [selectedDate, meetings]);
+
+    return (<>
+        {modalState.isOpen && <MeetingModal meetingData={modalState.data} date={modalState.date} onClose={handleCloseModal} onSave={handleSaveMeeting} />}
+        {outcomeModalState.isOpen && <MeetingOutcomeModal meeting={outcomeModalState.meeting} onClose={() => setOutcomeModalState({isOpen: false, meeting: null})} onSave={handleSaveOutcome} />}
+        <Card>
+            <CardBody>
+                <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                        <Button variant="outline" className="p-2 h-auto" onClick={() => changeMonth(-1)}><ChevronLeft size={16}/></Button>
+                        <h3 className="font-bold text-base text-center w-32" style={{color: TOKENS.text}}>{currentMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</h3>
+                        <Button variant="outline" className="p-2 h-auto" onClick={() => changeMonth(1)}><ChevronRight size={16}/></Button>
+                    </div>
+                     <Button onClick={() => handleOpenModal(null, selectedDate)} className="text-xs !py-1.5"><PlusCircle size={14} className="inline mr-1"/> Create</Button>
+                </div>
+                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold" style={{color: TOKENS.muted}}>
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i)=><div key={`${d}-${i}`} className="w-8 h-8 flex items-center justify-center">{d}</div>)}
+                </div>
+                <div className="grid grid-cols-7 gap-1 mt-1">
+                    {calendarGrid.map(day => (
+                        day.pad ? <div key={day.key}></div> :
+                        <div key={day.key} className="flex justify-center" onClick={() => setSelectedDate(day.date)}>
+                            <div className={`w-8 h-8 rounded-full flex flex-col items-center justify-center cursor-pointer relative ${day.isSelected ? 'bg-green-100' : ''} ${day.isToday ? 'border-2' : ''}`} style={{borderColor: TOKENS.brand}}>
+                                <span className={`${day.isSelected ? 'font-bold' : ''}`} style={{color: TOKENS.text}}>{day.date.getDate()}</span>
+                                {day.hasMeetings && <div className="absolute bottom-1 w-1 h-1 rounded-full" style={{backgroundColor: TOKENS.accent}}></div>}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </CardBody>
+        </Card>
+        
+        <div className="mt-4">
+            <div className="flex justify-between items-center px-2 mb-2">
+                 <h3 className="font-bold" style={{color: TOKENS.text}}>Logged Meetings</h3>
+            </div>
+           
+            <div className="space-y-3">
+                {selectedDayMeetings.length === 0 && <div className="text-center text-sm py-8" style={{color:TOKENS.muted}}>No meetings for this day.</div>}
+                {selectedDayMeetings.map(m => <MeetingListItem key={m.id} meeting={m} onAction={handleAction} onEdit={() => handleOpenModal(m, new Date(m.date))} onEditOutcome={() => setOutcomeModalState({ isOpen: true, meeting: m })}/>)}
+            </div>
+        </div>
+        </>
+    );
+}
+
+const MeetingListItem = ({ meeting, onAction, onEdit, onEditOutcome }) => {
+    const { eventName, type, lead, time, date, location, notes, status, checkedIn, mappedUsers, outcome } = meeting;
+    const isPending = mappedUsers[MANAGER_PERSONAL_DATA.id] === 'pending';
+    const canCheckIn = status === 'Scheduled' && !checkedIn;
+
+    const statusStyle = status === 'Scheduled' ? { bg: '#EBF5FF', text: '#3B82F6' } : { bg: TOKENS.brand50, text: TOKENS.brand };
+    
+    const DetailLine = ({ icon, text, title }) => text ? <div className="flex items-start gap-2 text-xs"><div className="w-4 pt-0.5" style={{color: TOKENS.muted}}>{icon}</div><div className="flex-1"><span className="font-semibold text-gray-400">{title}</span><span style={{color: TOKENS.text}}>{text}</span></div></div> : null;
+
+    return (
+        <Card className="overflow-hidden">
+            <CardBody className="p-3">
+                <div className="flex justify-between items-start mb-2">
+                    <h4 className="font-bold text-sm flex-1 pr-2" style={{color: TOKENS.text}}>{eventName}</h4>
+                    <Badge color={statusStyle.text} bgColor={statusStyle.bg}>{status}</Badge>
+                </div>
+                <div className="space-y-1.5">
+                    <DetailLine icon={<Handshake size={14}/>} text={type} />
+                    <DetailLine icon={<CircleUserRound size={14}/>} text={lead} />
+                    <DetailLine icon={<Clock size={14}/>} text={`${new Date(date).toLocaleDateString('en-GB', {day:'2-digit', month:'2-digit', year:'numeric'})} at ${time}`} />
+                    <DetailLine icon={<MapPin size={14}/>} text={location} />
+                    {notes && <DetailLine icon={<FileSignature size={14}/>} text={notes} />}
+                    {status === 'Completed' && outcome && <DetailLine icon={<CheckCircle size={14}/>} text={outcome} />}
+                </div>
+            </CardBody>
+            <div className="bg-slate-50 p-3 flex gap-2 justify-end">
+                {isPending && <>
+                    <Button variant="outline" className="flex-1" onClick={() => onAction(meeting.id, 'reject')}>Reject</Button>
+                    <Button variant="primary" className="flex-1" onClick={() => onAction(meeting.id, 'accept')}>Accept</Button>
+                </>}
+                {canCheckIn && !isPending && <Button variant="primary" className="w-full flex items-center justify-center gap-2" onClick={() => onAction(meeting.id, 'checkin')}><MapPin size={14}/> Check-in</Button>}
+                {canCheckIn && <Button variant="ghost" className="p-2 h-auto" onClick={onEdit}><Edit size={14}/></Button>}
+                {status === 'Completed' && <Button variant="outline" className="w-full" onClick={onEditOutcome}> {outcome ? 'Edit Outcome' : 'Add Outcome' }</Button>}
+            </div>
+        </Card>
+    );
 };
 
-// ----- Tabs -----
-const TABS = [
-  { key: "home", label: "Home", icon: <LayoutGrid size={18}/> }, { key: "leads", label: "Leads", icon: <Target size={18}/> }, { key: "pipeline", label: "Pipeline", icon: <TrendingUp size={18}/> }, { key: "tasks", label: "Tasks", icon: <ListTodo size={18}/> }, { key: "meetings", label: "Meetings", icon: <Handshake size={18}/> }, { key: "targets", label: "Targets", icon: <Award size={18}/> }, { key: "ranking", label: "Ranking", icon: <Trophy size={18}/> },
+
+// ----- UNCHANGED COMPONENTS -----
+function MyLeads() { return <Card><CardBody><h3 className="font-semibold text-base mb-3" style={{color: TOKENS.text}}>My Leads</h3><p className="text-center text-xs p-8" style={{color: TOKENS.muted}}>Lead management UI placeholder.</p></CardBody></Card>; }
+function MyPipeline() { return <Card><CardBody><h3 className="font-semibold text-base mb-3" style={{color: TOKENS.text}}>My Pipeline</h3><p className="text-center text-xs p-8" style={{color: TOKENS.muted}}>Sales pipeline visualization placeholder.</p></CardBody></Card>; }
+function MyTargets({ me }) {
+    const monthlyTargets = { sales: { v: me.revenueAED, t: 6000000, l:"Monthly Sales Amount" }, commission: { v: me.commissionAED, t: 150000, l:"Monthly Commission Earned" } };
+    return (<Card><CardBody><h3 className="font-semibold text-base mb-4" style={{color: TOKENS.text}}>My Monthly Targets</h3><div className="space-y-4"><LargeProgressBar value={monthlyTargets.sales.v} target={monthlyTargets.sales.t} label={monthlyTargets.sales.l} color={TOKENS.brand} /><LargeProgressBar value={monthlyTargets.commission.v} target={monthlyTargets.commission.t} label={monthlyTargets.commission.l} color={TOKENS.success} /></div></CardBody></Card>);
+}
+function MyEarnings() {
+    const series = [{month: "Apr", payout: 95000}, {month: "May", payout: 115000}, {month: "Jun", payout: 98000}, {month: "Jul", payout: 141000}, {month: "Aug", payout: 125000}];
+    return (<Card><CardBody><h3 className="font-semibold mb-4 text-base" style={{color: TOKENS.text}}>My Commission Payouts</h3><div style={{width:'100%', height:250}}><ResponsiveContainer width="100%" height="100%"><LineChart data={series} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}><CartesianGrid strokeDasharray="3 3" strokeOpacity={0.5}/><XAxis dataKey="month" fontSize={12} /><YAxis tickFormatter={(val) => `AED ${val/1000}k`} fontSize={12}/><Tooltip formatter={(val) => [`AED ${val.toLocaleString()}`, "Payout"]} contentStyle={{fontSize: '12px', borderRadius: '0.75rem', borderColor: TOKENS.border}} labelStyle={{fontWeight: 'bold'}} /><Line type="monotone" dataKey="payout" stroke={TOKENS.brand} strokeWidth={2} dot={{r:4}} activeDot={{r:6}} /></LineChart></ResponsiveContainer></div></CardBody></Card>);
+}
+function MyTasks() { 
+    const tasks = [{ id: "T-501", title: "Review Aisha's report", due: "Today", status: "Urgent" }, { id: "T-502", title: "Approve marketing budget", due: "Tomorrow", status: "Upcoming" }, { id: "T-503", title: "Finalize Downtown deal", due: "Yesterday", status: "Overdue" }];
+    const statusColors = { Urgent: TOKENS.danger, Upcoming: TOKENS.brand, Overdue: TOKENS.warning };
+    return <Card><CardBody><h3 className="font-semibold mb-3 text-base" style={{color: TOKENS.text}}>My Tasks</h3><div className="space-y-2">{tasks.map(t=>(<div key={t.id} className="flex items-center gap-3 p-3 rounded-xl border bg-slate-50"><div className="flex-1"><p className="font-medium text-sm" style={{color: TOKENS.text}}>{t.title}</p><p className="text-xs" style={{color: TOKENS.muted}}>Due: {t.due}</p></div><Badge color={statusColors[t.status] || TOKENS.muted} bgColor={TOKENS.white}>{t.status}</Badge></div>))}</div></CardBody></Card>;
+}
+function Reports({ manager }) {
+    return (<div className="space-y-4"><Card><CardBody><h3 className="font-semibold text-base mb-3" style={{color: TOKENS.text}}>My Performance</h3><div className="grid grid-cols-2 gap-3 text-center"><div className="p-3 border rounded-xl"><div className="text-xs" style={{color: TOKENS.muted}}>Leads</div><div className="font-semibold text-xl" style={{color: TOKENS.brand}}>{manager.leads}</div></div><div className="p-3 border rounded-xl"><div className="text-xs" style={{color: TOKENS.muted}}>Deals</div><div className="font-semibold text-xl" style={{color: TOKENS.brand}}>{manager.deals}</div></div><div className="p-3 border rounded-xl"><div className="text-xs" style={{color: TOKENS.muted}}>Commission</div><div className="font-semibold text-xl" style={{color: TOKENS.brand}}>{Math.round(manager.commissionAED/1000)}k</div></div><div className="p-3 border rounded-xl"><div className="text-xs" style={{color: TOKENS.muted}}>Conversion</div><div className="font-semibold text-xl" style={{color: TOKENS.brand}}>{manager.conv}%</div></div></div></CardBody></Card></div>);
+}
+// ----- END UNCHANGED COMPONENTS -----
+
+// ----- Tabs Config (All tabs included) -----
+const FULL_TABS = [
+  { key: "dashboard", label: "Dashboard", icon: <LayoutGrid size={16}/> },
+  { key: "team_performance", label: "Team Perf.", icon: <Users size={16}/> },
+  { key: "team_targets", label: "Team Targets", icon: <Trophy size={16}/> },
+  { key: "my_meetings", label: "Calendar", icon: <CalendarDays size={16}/> },
+  { key: "my_tasks", label: "My Tasks", icon: <ListTodo size={16}/> },
+  { key: "my_targets", label: "My Targets", icon: <Award size={16}/> },
+  { key: "my_earnings", label: "My Earnings", icon: <Banknote size={16}/> },
+  { key: "reports", label: "Reports", icon: <FileBarChart size={16}/> },
 ];
 
-// ----- Page Components -----
-function HomePage({ me }){
-  const monthlyData = useMemo(()=>buildMonthlySeries(), []);
-  const StatCard = ({ label, value }) => ( <Card className="text-center"><div className="py-4 px-2"><div className="text-2xl font-bold" style={{color: TOKENS.text_primary}}>{value}</div><div className="text-sm mt-1" style={{color: TOKENS.text_secondary}}>{label}</div></div></Card> );
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4"> <StatCard label="Leads" value={me.leads} /> <StatCard label="Deals" value={me.deals} /> <StatCard label="Meetings" value={me.meetingsBitrix} /> <StatCard label="Commission" value={`${Math.round(me.commissionAED/1000)}k`} /> </div>
-      <Card> <CardBody> <h3 className="font-semibold text-lg mb-4" style={{color: TOKENS.text_primary}}>Today's Agenda</h3> <div className="space-y-5"> <div className="flex items-center gap-4"> <div className="p-3 rounded-lg" style={{backgroundColor: TOKENS.brand_muted}}><ListTodo size={22} style={{color: TOKENS.brand}} /></div> <div> <div className="font-medium" style={{color: TOKENS.text_primary}}>Send MoU to Mr. Khan</div> <div className="text-sm" style={{color: TOKENS.text_secondary}}>Task • Due Today</div> </div> </div> <div className="flex items-center gap-4"> <div className="p-3 rounded-lg" style={{backgroundColor: TOKENS.brand_muted}}><Building2 size={22} style={{color: TOKENS.brand}} /></div> <div> <div className="font-medium" style={{color: TOKENS.text_primary}}>Viewing with Mr. & Mrs. Sharma</div> <div className="text-sm" style={{color: TOKENS.text_secondary}}>Today 16:00 at Marina Gate Tower 1</div> </div> </div> </div> </CardBody> </Card>
-      <Card> <CardBody> <h3 className="font-semibold text-lg mb-3" style={{color: TOKENS.text_primary}}>Monthly Trends</h3> <div style={{ width:'100%', height:200 }}> <ResponsiveContainer> <LineChart data={monthlyData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}> <CartesianGrid strokeDasharray="3 3" stroke={TOKENS.border} /> <XAxis dataKey="month" stroke={TOKENS.text_secondary} tick={{fontSize: 12}} /> <YAxis stroke={TOKENS.text_secondary} tick={{fontSize: 12}} domain={[0, 32]}/> <Tooltip /> <Legend iconType="circle" iconSize={8} /> <Line type="monotone" dataKey="leads" name="Leads" stroke={TOKENS.bg} strokeWidth={2.5} dot={{ r: 4, fill: TOKENS.bg }} activeDot={{ r: 6 }} /> <Line type="monotone" dataKey="deals" name="Deals" stroke={TOKENS.danger} strokeWidth={2.5} dot={{ r: 4, fill: TOKENS.danger }} activeDot={{ r: 6 }} /> </LineChart> </ResponsiveContainer> </div> </CardBody> </Card>
-    </div>
-  );
-}
-
-function MyLeads() {
-  const [q, setQ] = useState("");
-  const leads = useMemo(() => [ { id: "L-901", source: "Bayut", status: "New", age: "3h", area: "Marina", budget: "AED 1.2M" }, { id: "L-877", source: "Meta", status: "Contacted", age: "9h", area: "Downtown", budget: "AED 2.4M" }, { id: "L-866", source: "Website", status: "New", age: "1d", area: "JVC", budget: "AED 900k" } ].filter(l => Object.values(l).join(" ").toLowerCase().includes(q.toLowerCase())), [q]);
-  return (
-    <div className="space-y-4">
-      <div className="relative"> <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2" style={{ color: TOKENS.text_secondary }} /> <Input placeholder="Search leads..." value={q} onChange={e => setQ(e.target.value)} className="pl-10 p-3" /> </div>
-      <div className="space-y-3"> {leads.length > 0 ? leads.map(l => ( <Card key={l.id}> <CardBody className="p-4"> <div className="flex justify-between items-start"> <div> <div className="font-semibold" style={{ color: TOKENS.text_primary }}>{l.id} - {l.area}</div> <div className="text-sm" style={{ color: TOKENS.text_secondary }}>Budget: {l.budget}</div> </div> <Badge color={l.status === 'New' ? TOKENS.brand : TOKENS.text_secondary}>{l.status}</Badge> </div> <div className="mt-3 pt-3 border-t text-sm flex justify-between items-center" style={{ borderColor: TOKENS.border }}> <span style={{ color: TOKENS.text_secondary }}>{l.source}</span> <span style={{ color: TOKENS.text_secondary }}>{l.age} ago</span> </div> </CardBody> </Card> )) : ( <Card><CardBody className="text-center py-12"><p style={{color: TOKENS.text_secondary}}>No leads found.</p></CardBody></Card> )} </div>
-    </div>
-  );
-}
-
-function Pipeline({ me }) {
-  const funnel = useMemo(() => [ { stage: "Leads", value: me.leads }, { stage: "Qualified", value: Math.round(me.leads * 0.7) }, { stage: "Viewings", value: Math.round(me.leads * 0.42) }, { stage: "Offers", value: Math.round(me.leads * 0.16) }, { stage: "Closures", value: me.closures } ], [me]);
-  const sources = useMemo(() => buildLeadSources(me), [me]);
-  return (
-    <div className="space-y-6"> <Card> <CardBody> <h3 className="font-semibold text-lg mb-3" style={{ color: TOKENS.text_primary }}>Sales Funnel</h3> <div style={{ width: '100%', height: 220 }}> <ResponsiveContainer> <BarChart data={funnel} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 5 }}> <CartesianGrid strokeDasharray="3 3" stroke={TOKENS.border} /> <XAxis type="number" stroke={TOKENS.text_secondary} tick={{ fontSize: 12 }} /> <YAxis type="category" dataKey="stage" stroke={TOKENS.text_secondary} tick={{ fontSize: 12 }} width={70} /> <Tooltip /> <Bar dataKey="value" fill={TOKENS.brand} radius={[0, 6, 6, 0]} /> </BarChart> </ResponsiveContainer> </div> </CardBody> </Card> <Card> <CardBody> <h3 className="font-semibold text-lg mb-3" style={{ color: TOKENS.text_primary }}>Lead Sources</h3> <div style={{ width: '100%', height: 240 }}> <ResponsiveContainer> <PieChart> <Pie data={sources} dataKey="value" nameKey="name" outerRadius={80} innerRadius={40}> {[TOKENS.brand, TOKENS.danger, '#F1C40F', '#9B59B6', '#34495E'].map((color, index) => ( <Cell key={`cell-${index}`} fill={color} /> ))} </Pie> <Legend iconType="circle" iconSize={8} /> <Tooltip /> </PieChart> </ResponsiveContainer> </div> </CardBody> </Card> </div>
-  );
-}
-
-function Tasks() {
-  const items = useMemo(() => [ { id: "T-410", title: "Send MoU to Mr. Khan", due: "Today 5:30 PM", type: "Document", status: "Pending" }, { id: "T-406", title: "Schedule viewing – Marina Gate", due: "Tomorrow", type: "Viewing", status: "Pending" }, { id: "T-402", title: "Follow up – Meta lead L-877", due: "Yesterday", type: "Call", status: "Overdue" }, { id: "T-399", title: "Collect deposit from Ms. Sara", due: "3 days ago", type: "Admin", status: "Completed" } ], []);
-  return (
-    <Card> <CardBody> <div className="space-y-3"> {items.length > 0 ? items.map(t => ( <div key={t.id} className="p-4 rounded-xl border flex items-center justify-between" style={{ borderColor: TOKENS.border }}> <div> <div className={`font-medium ${t.status === 'Completed' ? 'line-through' : ''}`} style={{ color: t.status === 'Completed' ? TOKENS.text_secondary : TOKENS.text_primary }}>{t.title}</div> <div className="text-xs" style={{ color: TOKENS.text_secondary }}>{t.id} • {t.type}</div> </div> <Badge color={t.status === "Overdue" ? TOKENS.danger : t.status === "Completed" ? TOKENS.text_secondary : TOKENS.brand} className="text-right">{t.status}</Badge> </div> )) : (<div className="text-center py-12"><p style={{color: TOKENS.text_secondary}}>You have no tasks.</p></div>)} </div> </CardBody> </Card>
-  );
-}
-
-const CreateMeetingModal = ({ onClose, onSave, date }) => {
-    const [eventName, setEventName] = useState(""); const [location, setLocation] = useState(""); const [lead, setLead] = useState(""); const [property, setProperty] = useState(""); const [time, setTime] = useState("10:00"); const [meetingType, setMeetingType] = useState(MEETING_TYPES[0]); const [notes, setNotes] = useState("");
-    const handleSave = () => { if (!eventName) return; onSave({ id: `M-${Date.now()}`, eventName, lead, property, date: date.toISOString().split('T')[0], time, location, meetingType, notes }); onClose(); };
-    return (
-      <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <Card className="w-full max-w-sm max-h-[90vh] flex flex-col">
-            <div className="p-4 flex justify-between items-center border-b shrink-0" style={{ borderColor: TOKENS.border }}> <h3 className="font-semibold text-lg" style={{ color: TOKENS.text_primary }}>Create Meeting</h3> <button onClick={onClose} className="p-1 rounded-full hover:bg-gray-100"><X size={20} /></button> </div>
-            <div className="flex-grow overflow-y-auto p-5 space-y-4">
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Event Name</label><Input value={eventName} onChange={e => setEventName(e.target.value)} placeholder="e.g., Property Viewing" /></div>
-                <div className="grid grid-cols-2 gap-4"> <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Date</label><Input value={date.toLocaleDateString()} readOnly /></div> <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Time</label><Input type="time" value={time} onChange={e => setTime(e.target.value)} /></div> </div>
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Type of Meeting</label><select value={meetingType} onChange={e => setMeetingType(e.target.value)} className="w-full rounded-xl border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-1" style={{ borderColor: TOKENS.border, ringColor: TOKENS.brand }}>{MEETING_TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Location</label><Input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g., Office" /></div>
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Lead</label><Input value={lead} onChange={e => setLead(e.target.value)} placeholder="e.g., Mr. Ahmed" /></div>
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Property</label><Input value={property} onChange={e => setProperty(e.target.value)} placeholder="e.g., Marina Gate" /></div>
-                <div><label className="text-xs" style={{ color: TOKENS.text_secondary }}>Notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows="3" placeholder="Additional details..." className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none focus:ring-1" style={{ borderColor: TOKENS.border, ringColor: TOKENS.brand }} /></div>
-            </div>
-            <div className="p-4 flex justify-end gap-2 border-t shrink-0 bg-gray-50 rounded-b-xl"> <Button variant="outline" onClick={onClose}>Cancel</Button> <Button onClick={handleSave}>Create</Button> </div>
-        </Card>
-      </div>
-    );
-};
-
-function Meetings() {
-    const [currentDate, setCurrentDate] = useState(new Date()); const [isModalOpen, setIsModalOpen] = useState(false); const [selectedDate, setSelectedDate] = useState(null);
-    const [meetings, setMeetings] = useState([ { id: "M-102", eventName: "Viewing with Al-Jaber", lead: "Mr. Al-Jaber", date: new Date().toISOString().split('T')[0], time: "14:00", location: "Burj Khalifa", status: 'Scheduled', meetingType: "Property viewing", notes: "Client is very interested in the penthouse apartment." }, { id: "M-101", eventName: "Intro Meeting", lead: "Mr. Sharma", date: new Date(new Date().setDate(new Date().getDate() + 1)).toISOString().split('T')[0], time: "16:00", location: "Zoom", status: 'Scheduled', meetingType: "Client meeting", notes: "" }, { id: "M-100", eventName: "Follow up with Chen", lead: "Mr. Chen", date: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString().split('T')[0], time: "11:30", location: "Office", status: 'Completed', meetingType: "Client meeting", notes: "Sent follow-up email." } ]);
-    const firstDay = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1); const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
-
-    const handleCheckIn = (meetingId) => { setMeetings(currentMeetings => currentMeetings.map(m => m.id === meetingId ? { ...m, status: 'Checked-in' } : m)); };
-    const handleSaveMeeting = (newMeeting) => { setMeetings([...meetings, { ...newMeeting, status: 'Scheduled' }]); };
-    const handleCreateClick = () => { setSelectedDate(new Date()); setIsModalOpen(true); };
-
-    return (
-      <div className="space-y-6"> {isModalOpen && <CreateMeetingModal onClose={() => setIsModalOpen(false)} onSave={handleSaveMeeting} date={selectedDate} />}
-        <Card> <CardBody> <div className="flex justify-between items-center mb-4"> <button onClick={() => setCurrentDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))} className="p-2 rounded-full hover:bg-gray-100"><ChevronLeft size={20} /></button> <h3 className="font-semibold text-lg" style={{ color: TOKENS.text_primary }}>{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</h3> <button onClick={() => setCurrentDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))} className="p-2 rounded-full hover:bg-gray-100"><ChevronRight size={20} /></button> </div> <div className="grid grid-cols-7 gap-1 text-center text-xs" style={{ color: TOKENS.text_secondary }}> {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => <div key={d}>{d}</div>)} </div> <div className="grid grid-cols-7 gap-1 mt-2"> {Array.from({ length: firstDay.getDay() }).map((_, i) => <div key={`e-${i}`} />)} {Array.from({ length: daysInMonth }).map((_, day) => { const d = new Date(currentDate.getFullYear(), currentDate.getMonth(), day + 1); const isToday = d.toDateString() === new Date().toDateString(); const hasMeeting = meetings.some(m => m.date === d.toISOString().split('T')[0]); return ( <button key={day} onClick={() => { setSelectedDate(d); setIsModalOpen(true); }} className={`h-9 w-9 flex items-center justify-center text-sm rounded-full relative ${isToday ? 'font-bold' : ''}`} style={{ backgroundColor: isToday ? TOKENS.brand_muted : 'transparent', color: isToday ? TOKENS.brand : TOKENS.text_primary }}> {day + 1} {hasMeeting && <div className="absolute bottom-1.5 h-1 w-1 rounded-full" style={{ backgroundColor: TOKENS.danger }}></div>} </button> ); })} </div> </CardBody> </Card>
-        <Card> <CardBody>
-            <div className="flex justify-between items-center mb-4"> <h3 className="font-semibold text-lg" style={{ color: TOKENS.text_primary }}>Logged Meetings</h3> <button onClick={handleCreateClick} className="px-3 py-1.5 text-sm font-semibold rounded-lg" style={{ backgroundColor: TOKENS.brand, color: TOKENS.surface}}>Create</button> </div>
-            <div className="space-y-3"> {meetings.length === 0 ? (<p className="text-center text-sm py-8" style={{ color: TOKENS.text_secondary }}>No meetings logged yet.</p>) : meetings.sort((a,b) => new Date(b.date) - new Date(a.date)).map(m => {
-                const isToday = m.date === new Date().toISOString().split('T')[0]; const canCheckIn = isToday && m.status === 'Scheduled';
-                return (
-                  <div key={m.id} className="p-4 rounded-xl border bg-white" style={{ borderColor: TOKENS.border }}>
-                    <div className="flex justify-between items-start"> <div className="font-semibold" style={{ color: TOKENS.text_primary }}>{m.eventName}</div> <Badge color={m.status === 'Completed' ? TOKENS.text_secondary : m.status === 'Checked-in' ? TOKENS.success : TOKENS.brand}>{m.status}</Badge> </div>
-                    <div className="text-xs space-y-1.5 mt-2" style={{ color: TOKENS.text_secondary }}>
-                      <div className="flex items-center gap-2">{MEETING_TYPE_ICONS[m.meetingType] || MEETING_TYPE_ICONS.Default} {m.meetingType}</div>
-                      <div className="flex items-center gap-2"><UserCheck size={12} /> {m.lead || 'N/A'}</div>
-                      <div className="flex items-center gap-2"><Clock size={12} /> {new Date(m.date).toLocaleDateString()} at {m.time}</div>
-                      <div className="flex items-center gap-2"><MapPin size={12} /> {m.location || 'N/A'}</div>
-                      {m.notes && <div className="flex items-start gap-2 pt-1"><FileText size={12} className="mt-0.5 shrink-0"/> <p className="flex-1">{m.notes}</p></div>}
-                    </div>
-                    {(canCheckIn || m.status === 'Checked-in') && (
-                      <div className="mt-3 pt-3 border-t" style={{ borderColor: TOKENS.border }}>
-                        {canCheckIn ? ( <button onClick={() => handleCheckIn(m.id)} className="w-full text-center py-2 text-sm font-semibold rounded-lg flex items-center justify-center gap-2" style={{ backgroundColor: TOKENS.success, color: 'white' }}> <MapPin size={14}/> Check-in </button>
-                        ) : ( <div className="w-full text-center py-2 text-sm font-semibold rounded-lg flex items-center justify-center gap-2" style={{ backgroundColor: TOKENS.disabled, color: 'white', cursor: 'not-allowed' }}> <CheckCircle size={14}/> Checked-in </div> )}
-                      </div>
-                    )}
-                  </div>
-                );})}
-            </div>
-        </CardBody> </Card>
-      </div>
-    );
-}
-
-function Targets({ me }) {
-    const targets = useMemo(() => [ { label: "Leads (Quarterly)", value: me.leads, target: 180, color: TOKENS.brand }, { label: "Deals (Quarterly)", value: me.deals, target: 32, color: "#E67E22" }, { label: "Meetings (Quarterly)", value: me.meetingsBitrix, target: 75, color: "#9B59B6" } ], [me]);
-    return (
-      <Card> <CardBody> <h3 className="font-semibold text-lg mb-4" style={{ color: TOKENS.text_primary }}>Quarterly Targets</h3> <div className="space-y-5"> {targets.map(t => ( <div key={t.label}> <div className="flex justify-between items-center text-sm mb-1"> <span style={{ color: TOKENS.text_secondary }}>{t.label}</span> <span className="font-medium" style={{ color: TOKENS.text_primary }}>{t.value} / {t.target}</span> </div> <div className="w-full bg-gray-200 rounded-full h-2"> <div className="h-2 rounded-full" style={{width: `${Math.min(100, (t.value/t.target)*100)}%`, backgroundColor: t.color}}></div> </div> </div> ))} </div> </CardBody> </Card>
-    );
-}
-
-function Ranking({ me }) {
-    const [period, setPeriod] = useState('yearly');
-    const rankingData = useMemo(() => getRankingData(period), [period]);
-    return (
-      <Card> <CardBody> <div className="flex justify-between items-center mb-4"> <h3 className="font-semibold text-lg" style={{ color: TOKENS.text_primary }}>Leaderboard</h3> <select value={period} onChange={e=>setPeriod(e.target.value)} className="text-sm rounded-lg border bg-white px-2 py-1 focus:outline-none" style={{borderColor: TOKENS.border}}>{['daily','weekly','monthly','yearly'].map(p=><option key={p} value={p}>{p.charAt(0).toUpperCase()+p.slice(1)}</option>)}</select> </div>
-      <div className="space-y-3">
-        {rankingData.map((agent, i) => (
-          <div key={agent.id} className={`p-3 rounded-xl flex items-center gap-3 ${agent.id === me.id ? 'border-2' : 'border'}`} style={{borderColor: agent.id === me.id ? TOKENS.brand : TOKENS.border}}>
-            <div className="font-bold text-lg w-6 text-center" style={{color: i<3 ? TOKENS.brand : TOKENS.text_secondary}}>{i+1}</div>
-            <div>
-              <div className="font-medium" style={{color: TOKENS.text_primary}}>{agent.name} {agent.id === me.id ? '(You)' : ''}</div>
-              <div className="text-sm" style={{color: TOKENS.text_secondary}}>{agent.deals} deals</div>
-            </div>
-            {i === 0 && <Trophy size={20} className="ml-auto" style={{color: TOKENS.gold}}/>}
-          </div>
-        ))}
-      </div>
-      </CardBody> </Card>
-    );
-}
-
-// ----- Main App Component -----
-export default function AgentDashboard() {
-  const [activeTab, setActiveTab] = useState('home');
-  const CurrentPage = () => {
-    switch (activeTab) {
-      case 'home': return <HomePage me={ME} />;
-      case 'leads': return <MyLeads />;
-      case 'pipeline': return <Pipeline me={ME} />;
-      case 'tasks': return <Tasks />;
-      case 'meetings': return <Meetings />;
-      case 'targets': return <Targets me={ME} />;
-      case 'ranking': return <Ranking me={ME} />;
-      default: return <div className="text-center py-20"><p style={{color: TOKENS.text_secondary}}>Coming Soon</p></div>;
-    }
-  };
-  return (
-    <div className="flex justify-center min-h-screen" style={{ backgroundColor: '#E0E0E0' }}>
-      <div className="w-full max-w-sm h-screen flex flex-col font-sans" style={{ backgroundColor: TOKENS.bg }}>
-        <header className="sticky top-0 z-30" style={{ backgroundColor: TOKENS.bg, color: TOKENS.surface }}> <div className="px-5 py-5 flex items-center gap-4"> <img src={ME.photo} alt={ME.name} className="w-12 h-12 rounded-full object-cover border-2 border-white" /> <div> <div className="text-lg font-semibold" style={{ color: TOKENS.surface }}>{ME.name}</div> <div className="text-sm" style={{ color: TOKENS.surface, opacity: 0.8 }}>Agent Dashboard</div> </div> </div> </header>
-        <div className="flex-grow overflow-y-auto rounded-t-3xl" style={{ backgroundColor: TOKENS.content_bg }}>
-            <nav className="sticky top-0 z-20 pt-4 bg-inherit"> <div className="px-5"> <div className="flex gap-2 overflow-x-auto pb-3 -mx-5 px-5 no-scrollbar"> {TABS.map(t => ( <button key={t.key} onClick={() => setActiveTab(t.key)} className={`px-4 py-2.5 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors duration-200 ${activeTab === t.key ? 'font-semibold' : ''}`} style={{ backgroundColor: activeTab === t.key ? TOKENS.surface : 'transparent', color: activeTab === t.key ? TOKENS.text_primary : TOKENS.text_secondary, border: activeTab === t.key ? `1px solid ${TOKENS.border}` : '1px solid transparent' }}> <span className="shrink-0">{t.icon}</span>{t.label} </button> ))} </div> </div> </nav>
-            <main className="px-5 py-6"> <CurrentPage /> </main>
+const TopTabBar = ({ activeTab, onTabChange }) => (
+    <div className="px-4 border-b bg-white/80 backdrop-blur sticky top-[61px] z-10" style={{ borderColor: TOKENS.border }}>
+        <div className="flex items-center gap-2 overflow-x-auto py-2 no-scrollbar">
+            {FULL_TABS.map(t => (
+                <button 
+                    key={t.key} 
+                    onClick={() => onTabChange(t.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs border flex items-center gap-1.5 whitespace-nowrap ${activeTab === t.key ? 'font-semibold' : ''}`}
+                    style={{ borderColor: TOKENS.border, backgroundColor: activeTab === t.key ? TOKENS.brand50 : TOKENS.white, color: activeTab === t.key ? TOKENS.brand : TOKENS.text }}
+                >
+                    <span className="shrink-0" style={{color: activeTab === t.key ? TOKENS.brand : TOKENS.muted}}>{React.cloneElement(t.icon, { size: 14 })}</span>
+                    {t.label}
+                </button>
+            ))}
         </div>
-      </div>
-      <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; } .bg-inherit { background-color: inherit; }`}</style>
+        <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>
+    </div>
+);
+
+function ManagerDashboardApp() {
+  const [tab, setTab] = useState('my_meetings'); // Default to new calendar view
+
+  const CurrentPage = useMemo(() => {
+    switch (tab) {
+      case 'dashboard': return <Dashboard manager={MANAGER_PERSONAL_DATA} team={TEAM_AGENTS} />;
+      case 'team_performance': return <TeamPerformance team={TEAM_AGENTS} />;
+      case 'team_targets': return <TeamTargets team={TEAM_AGENTS} />;
+      case 'my_leads': return <MyLeads />;
+      case 'my_pipeline': return <MyPipeline />;
+      case 'my_tasks': return <MyTasks />;
+      case 'my_meetings': return <MyMeetings />;
+      case 'my_targets': return <MyTargets me={MANAGER_PERSONAL_DATA}/>;
+      case 'my_earnings': return <MyEarnings />;
+      case 'reports': return <Reports manager={MANAGER_PERSONAL_DATA} />;
+      default: return <Dashboard manager={MANAGER_PERSONAL_DATA} team={TEAM_AGENTS} />;
+    }
+  }, [tab]);
+
+  return (
+    <div className="h-full w-full flex flex-col font-sans text-sm" style={{ backgroundColor: TOKENS.bg, color: TOKENS.text }}>
+      <header className="sticky top-0 z-20 border-b" style={{ backgroundColor: "rgba(255,255,255,0.8)", backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', borderColor: TOKENS.border }}>
+        <div className="px-4 py-3 flex items-center gap-3">
+          <img src={MANAGER_PERSONAL_DATA.photo} alt={MANAGER_PERSONAL_DATA.name} className="w-9 h-9 rounded-full object-cover border-2" style={{borderColor:TOKENS.brand}}/>
+          <div>
+              <div className="text-xs" style={{color: TOKENS.muted}}>{MANAGER_PERSONAL_DATA.name}</div>
+              <div className="text-sm font-semibold" style={{color: TOKENS.text}}>Manager's Dashboard</div>
+          </div>
+        </div>
+      </header>
+      
+      <TopTabBar activeTab={tab} onTabChange={setTab} />
+      
+      <main className="px-4 py-4 overflow-y-auto flex-1">{CurrentPage}</main>
     </div>
   );
+}
+
+// ----- Main Component: Renders the App inside an iPhone Mockup -----
+export default function MobileScreenView() {
+    return (
+        <div className="w-full min-h-screen flex items-center justify-center bg-slate-800 p-4 font-sans">
+            <div className="relative mx-auto border-gray-800 dark:border-gray-800 bg-gray-800 border-[10px] rounded-[2.5rem] h-[844px] w-[390px] shadow-xl">
+                <div className="w-[140px] h-[18px] bg-gray-800 top-0 rounded-b-[1rem] left-1/2 -translate-x-1/2 absolute"></div>
+                <div className="h-[32px] w-[3px] bg-gray-800 absolute -left-[13px] top-[104px] rounded-l-lg"></div>
+                <div className="h-[32px] w-[3px] bg-gray-800 absolute -left-[13px] top-[172px] rounded-l-lg"></div>
+                <div className="h-[48px] w-[3px] bg-gray-800 absolute -right-[13px] top-[142px] rounded-r-lg"></div>
+                <div className="rounded-[2rem] overflow-hidden w-full h-full bg-white">
+                    <ManagerDashboardApp />
+                </div>
+            </div>
+        </div>
+    );
 }
 
